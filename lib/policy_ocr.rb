@@ -55,14 +55,14 @@ module PolicyOcr
       raise InvalidFileError, "file is not plain text (detected: #{mime_type})" unless mime_type == "text/plain"
 
       content = raw.force_encoding("UTF-8")
-      parse_lines(content)
+      parse_text(content)
     end
 
     private
 
     attr_reader :correction, :status
 
-    def parse_lines(text)
+    def parse_text(text)
       lines = text.lines.map(&:chomp)
       entries = []
       i = 0
@@ -117,14 +117,6 @@ module PolicyOcr
       end
     end
 
-    def checksum(policy_number)
-      return nil unless policy_number.is_a?(String) && policy_number.match?(/^\d{9}$/)
-
-      digits = policy_number.chars.map(&:to_i).reverse
-      weighted_sum = digits.each_with_index.sum { |d, i| d * (i + 1) }
-      weighted_sum % 11
-    end
-
     def valid?(policy_number)
       return nil unless policy_number.is_a?(String) && policy_number.length == 9
       return nil if policy_number.include?("?")
@@ -133,13 +125,21 @@ module PolicyOcr
       checksum(policy_number) == 0
     end
 
-    def candidate_numbers(number, digit_patterns)
+    def checksum(policy_number)
+      return nil unless policy_number.is_a?(String) && policy_number.match?(/^\d{9}$/)
+
+      digits = policy_number.chars.map(&:to_i).reverse
+      weighted_sum = digits.each_with_index.sum { |d, i| d * (i + 1) }
+      weighted_sum % 11
+    end
+
+    def candidate_numbers(policy_number, digit_patterns)
       valid = Set.new
 
       9.times do |pos|
         mutations = single_stroke_digits(digit_patterns[pos])
         mutations.each do |candidate_digit|
-          trial = number.dup
+          trial = policy_number.dup
           trial[pos] = candidate_digit
           next if trial.include?("?")
           valid << trial if valid?(trial)

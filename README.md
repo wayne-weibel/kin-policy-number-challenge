@@ -1,6 +1,6 @@
 # PolicyOCR
 
-A Ruby library and Rails tool for parsing 9-digit policy numbers from ASCII art representations using standard seven-segment display patterns, with optional checksum validation and error correction.
+A Ruby library for parsing 9-digit policy numbers from ASCII art representations using standard seven-segment display patterns, with optional checksum validation and error correction. Includes `PolicyOcr::Parser` class and Rake tasks for command-line usage.
 
 ## Requirements
 
@@ -35,7 +35,7 @@ Attempt error correction on ERR/ILL entries by trying single-stroke mutations:
 bin/parse path/to/file.txt --correct
 ```
 
-Write results to a file (in addition to stdout). Omit the path to use a file in `tmp/`:
+Write results to a file (in addition to stdout). Omit the path to use a generated file in `tmp/`:
 
 ```bash
 bin/parse path/to/file.txt --correct --output results.txt
@@ -48,13 +48,19 @@ bin/parse path/to/file.txt --correct --output
 bin/rails "policy_ocr:parse[path/to/file.txt]"
 ```
 
-With status, correction, and optional output file:
+With status and correction flags:
 
 ```bash
 bin/rails "policy_ocr:parse[path/to/file.txt,with_status]"
 bin/rails "policy_ocr:parse[path/to/file.txt,,corrected]"
-bin/rails "policy_ocr:parse[path/to/file.txt,,corrected,output.txt]"
-bin/rails "policy_ocr:parse[path/to/file.txt,,corrected,tmp]"
+bin/rails "policy_ocr:parse[path/to/file.txt,with_status,corrected]"
+```
+
+With output file:
+
+```bash
+bin/rails "policy_ocr:parse[path/to/file.txt,,,output.txt]"
+bin/rails "policy_ocr:parse[path/to/file.txt,,,,tmp]"
 ```
 
 ### Ruby library
@@ -62,29 +68,21 @@ bin/rails "policy_ocr:parse[path/to/file.txt,,corrected,tmp]"
 ```ruby
 require "policy_ocr"
 
-# Parse text directly
-PolicyOcr.parse(ascii_art_text)
-# => ["000000000", "111111111"]
+# Main entry point - parse a file (validates MIME type is plain text)
+# Returns array of policy number strings (when no flags) or [number, status] tuples
+PolicyOcr.parse("path/to/file.txt")
+# => ["000000000", "111111111", "123456789"]
 
-# Parse a file (validates MIME type is plain text)
-PolicyOcr.parse_file("path/to/file.txt")
-# => ["000000000", "111111111"]
-
-# Parse with checksum validation
-PolicyOcr.parse_with_status(ascii_art_text)
+# With status flag (ERR for bad checksum, ILL for unreadable digits)
+PolicyOcr.parse("path/to/file.txt", status: true)
 # => [["000000000", nil], ["111111111", "ERR"], ["12345678?", "ILL"]]
 
-# Parse with error correction (attempts single-stroke fixes)
-PolicyOcr.parse_with_correction(ascii_art_text)
-# => [["000000000", nil], ["711111111", nil], ["12345678?", "ILL"], ["999999999", "AMB"]]
+# With correction flag (attempts single-stroke fixes)
+PolicyOcr.parse("path/to/file.txt", correction: true)
+# => [["000000000", nil], ["711111111", nil], ["999999999", "AMB"]]
 
-PolicyOcr.parse_file_with_correction("path/to/file.txt")
-
-# Validate individual numbers
-PolicyOcr.valid?("000000000")   # => true
-PolicyOcr.valid?("111111111")   # => false
-PolicyOcr.valid?("12345678?")   # => nil (unrecognizable)
-PolicyOcr.checksum("000000000") # => 0
+# With both flags, correction takes precedence
+PolicyOcr.parse("path/to/file.txt", correction: true, status: true)
 ```
 
 ## Checksum Validation
@@ -100,25 +98,26 @@ checksum: (d1*1 + d2*2 + d3*3 + ... + d9*9) mod 11 = 0
 
 ## Output Statuses
 
-When using `parse_with_status`, output is marked:
-
+When using `PolicyOcr.parse` with `status: true`, output is marked:
 - No status — valid checksum
 - `ERR` — number was read but checksum is invalid
-- `ILL` — one or more digits were unrecognizable
+- `ILL` — one or more digits were unreadable
 
-When using `parse_with_correction`, output is marked:
-
+When using `PolicyOcr.parse` with `correction: true`, output is marked:
 - No status — valid checksum (possibly corrected)
 - `AMB` — multiple valid corrections possible, cannot safely determine
+- `ERR` — number was read but checksum is invalid
 - `ILL` — no valid correction found
+
+When both flags are used, `correction` is shown for all entries.
 
 ## Error Correction
 
-When a number comes back as ERR or ILL, it may be due to the scanner missing a single pipe or underscore. The correction logic tries adding or removing exactly one stroke from each digit position and checks if any resulting number has a valid checksum:
+When a number comes back as ERR or ILL, it may be due to the scanner missing a single pipe or underscore. The correction logic (enabled with `correction: true`) tries adding or removing exactly one stroke from each digit position and checks if any resulting number has a valid checksum:
 
 - Exactly one candidate — uses the corrected number
 - Multiple candidates — marks as `AMB` (ambiguous)
-- No candidates — marks as `ILL`
+- No candidates — marks as `ERR` or `ILL` (depending on prior status)
 
 ## Sample File
 
@@ -139,4 +138,5 @@ Unrecognized digit patterns are replaced with `?`.
 
 ```bash
 bundle exec rspec
+# 45 examples, 0 failures
 ```
