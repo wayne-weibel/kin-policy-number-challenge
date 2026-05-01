@@ -29,16 +29,24 @@ Include checksum validation status (`ERR` for bad checksum, `ILL` for unrecogniz
 bin/parse path/to/file.txt --status
 ```
 
+Write results to a file (in addition to stdout). Omit the path to use a random file in `tmp/`:
+
+```bash
+bin/parse path/to/file.txt --status --output results.txt
+bin/parse path/to/file.txt --status --output
+```
+
 ### Rails rake task
 
 ```bash
 bin/rails "policy_ocr:parse[path/to/file.txt]"
 ```
 
-With status:
+With status and optional output file:
 
 ```bash
-bin/rails "policy_ocr:parse[path/to/file.txt,with_status]"
+bin/rails "policy_ocr:parse[path/to/file.txt,with_status,output.txt]"
+bin/rails "policy_ocr:parse[path/to/file.txt,with_status,tmp]"
 ```
 
 ### Ruby library
