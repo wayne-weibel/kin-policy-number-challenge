@@ -1,24 +1,56 @@
-# README
+# PolicyOCR
 
-This README would normally document whatever steps are necessary to get the
-application up and running.
+A Ruby library and Rails tool for parsing 9-digit policy numbers from ASCII art representations using standard seven-segment display patterns.
 
-Things you may want to cover:
+## Requirements
 
-* Ruby version
+- Ruby 3.3+
+- Bundler
 
-* System dependencies
+## Installation
 
-* Configuration
+```bash
+bundle install
+```
 
-* Database creation
+## Usage
 
-* Database initialization
+### Shell script
 
-* How to run the test suite
+The quickest way to parse a file:
 
-* Services (job queues, cache servers, search engines, etc.)
+```bash
+bin/parse path/to/file.txt
+```
 
-* Deployment instructions
+### Rails rake task
 
-* ...
+```bash
+bin/rails "policy_ocr:parse[path/to/file.txt]"
+```
+
+### Ruby library
+
+```ruby
+require "policy_ocr"
+
+# Parse text directly
+PolicyOcr.parse(ascii_art_text)
+# => ["000000000", "111111111"]
+
+# Parse a file (validates MIME type is plain text)
+PolicyOcr.parse_file("path/to/file.txt")
+# => ["000000000", "111111111"]
+```
+
+## Input Format
+
+Each policy number entry is 4 lines: 3 lines of ASCII art followed by a blank separator line. Each digit occupies a 3×3 character grid, and each line is 27 characters wide (9 digits × 3 characters).
+
+Unrecognized digit patterns are replaced with `?`.
+
+## Running Tests
+
+```bash
+bundle exec rspec
+```
