@@ -7,7 +7,7 @@ describe PolicyOcr do
   end
 
   it 'loads the sample.txt' do
-    expect(fixture('sample').lines.count).to eq(44)
+    expect(fixture('sample').lines.count).to eq(47)
   end
 
   describe '.parse' do
@@ -265,7 +265,7 @@ describe PolicyOcr do
               "|_||_||_||_||_||_||_||_||_|\n" \
               "                           \n"
       result = PolicyOcr.parse_with_status(input)
-      expect(result).to eq([[ "000000000", nil ]])
+      expect(result).to eq([ [ "000000000", nil ] ])
     end
 
     it 'returns ERR for numbers with bad checksum' do
@@ -274,7 +274,7 @@ describe PolicyOcr do
               "  |  |  |  |  |  |  |  |  |\n" \
               "                           \n"
       result = PolicyOcr.parse_with_status(input)
-      expect(result).to eq([[ "111111111", "ERR" ]])
+      expect(result).to eq([ [ "111111111", "ERR" ] ])
     end
 
     it 'returns ILL for numbers with unrecognized digits' do
@@ -285,7 +285,7 @@ describe PolicyOcr do
               "   #{ones_mid[3..]}\n" \
               "                           \n"
       result = PolicyOcr.parse_with_status(input)
-      expect(result).to eq([[ "?11111111", "ILL" ]])
+      expect(result).to eq([ [ "?11111111", "ILL" ] ])
     end
 
     it 'handles mixed valid, ERR, and ILL entries' do
@@ -345,6 +345,170 @@ describe PolicyOcr do
       binary_file.close
 
       expect { PolicyOcr.parse_file_with_status(binary_file.path) }.to raise_error(
+        PolicyOcr::InvalidFileError, /file is not plain text/
+      )
+    ensure
+      binary_file&.unlink
+    end
+  end
+
+  describe '.single_stroke_digits' do
+    it 'finds 8 as a mutation of 9' do
+      pattern = [ " _ ", "|_|", " _|" ]
+      expect(PolicyOcr.single_stroke_digits(pattern)).to include("8")
+    end
+
+    it 'finds multiple mutations of 9' do
+      pattern = [ " _ ", "|_|", " _|" ]
+      result = PolicyOcr.single_stroke_digits(pattern)
+      expect(result).to include("3", "5", "8")
+    end
+
+    it 'finds 7 and 1 as mutations of 1' do
+      pattern = [ "   ", "  |", "  |" ]
+      result = PolicyOcr.single_stroke_digits(pattern)
+      expect(result).to include("7")
+    end
+
+    it 'finds 9 as a mutation of 3' do
+      pattern = [ " _ ", " _|", " _|" ]
+      result = PolicyOcr.single_stroke_digits(pattern)
+      expect(result).to include("9")
+    end
+
+    it 'returns empty for patterns with no single-stroke valid digit' do
+      pattern = [ "   ", "   ", "   " ]
+      result = PolicyOcr.single_stroke_digits(pattern)
+      expect(result).to eq([])
+    end
+  end
+
+  describe '.candidate_numbers' do
+    it 'finds a single candidate when only one fix works' do
+      ones_pattern = [ "   ", "  |", "  |" ]
+      number = "111111111"
+      digit_patterns = Array.new(9) { ones_pattern }
+      candidates = PolicyOcr.candidate_numbers(number, digit_patterns)
+      expect(candidates.size).to eq(1)
+      expect(candidates).to include("711111111")
+    end
+
+    it 'finds multiple candidates for 999999999' do
+      nines_pattern = [ " _ ", "|_|", " _|" ]
+      number = "999999999"
+      digit_patterns = Array.new(9) { nines_pattern }
+      candidates = PolicyOcr.candidate_numbers(number, digit_patterns)
+      expect(candidates.size).to be > 1
+    end
+
+    it 'finds no candidates for a pattern with no valid mutations' do
+      blank = [ "   ", "   ", "   " ]
+      number = "?????????"
+      digit_patterns = Array.new(9) { blank }
+      candidates = PolicyOcr.candidate_numbers(number, digit_patterns)
+      expect(candidates).to eq([])
+    end
+  end
+
+  describe '.parse_with_correction' do
+    it 'leaves valid numbers unchanged' do
+      input = "    _  _     _  _  _  _  _ \n" \
+              "  | _| _||_||_ |_   ||_||_|\n" \
+              "  ||_  _|  | _||_|  ||_| _|\n" \
+              "                           \n"
+      result = PolicyOcr.parse_with_correction(input)
+      expect(result).to eq([ [ "123456789", nil ] ])
+    end
+
+    it 'corrects numbers with a single candidate' do
+      ones = "                           \n" \
+             "  |  |  |  |  |  |  |  |  |\n" \
+             "  |  |  |  |  |  |  |  |  |\n" \
+             "                           \n"
+      result = PolicyOcr.parse_with_correction(ones)
+      expect(result).to eq([ [ "711111111", nil ] ])
+    end
+
+    it 'marks numbers with multiple candidates as AMB' do
+      nines = " _  _  _  _  _  _  _  _  _ \n" \
+              "|_||_||_||_||_||_||_||_||_|\n" \
+              " _| _| _| _| _| _| _| _| _|\n" \
+              "                           \n"
+      result = PolicyOcr.parse_with_correction(nines)
+      expect(result).to eq([ [ "999999999", "AMB" ] ])
+    end
+
+    it 'marks numbers with no valid candidates as ILL' do
+      blank = "                           \n" \
+              "                           \n" \
+              "                           \n" \
+              "                           \n"
+      result = PolicyOcr.parse_with_correction(blank)
+      expect(result).to eq([ [ "?????????", "ILL" ] ])
+    end
+
+    it 'handles mixed valid, corrected, AMB, and ILL entries' do
+      valid = "    _  _     _  _  _  _  _ \n" \
+              "  | _| _||_||_ |_   ||_||_|\n" \
+              "  ||_  _|  | _||_|  ||_| _|\n" \
+              "                           \n"
+      correctable = "                           \n" \
+                    "  |  |  |  |  |  |  |  |  |\n" \
+                    "  |  |  |  |  |  |  |  |  |\n" \
+                    "                           \n"
+      ambiguous = " _  _  _  _  _  _  _  _  _ \n" \
+                  "|_||_||_||_||_||_||_||_||_|\n" \
+                  " _| _| _| _| _| _| _| _| _|\n" \
+                  "                           \n"
+      ill = "                           \n" \
+            "                           \n" \
+            "                           \n" \
+            "                           \n"
+      input = valid + correctable + ambiguous + ill
+
+      result = PolicyOcr.parse_with_correction(input)
+      expect(result).to eq([
+        [ "123456789", nil ],
+        [ "711111111", nil ],
+        [ "999999999", "AMB" ],
+        [ "?????????", "ILL" ]
+      ])
+    end
+  end
+
+  describe '.parse_file_with_correction' do
+    let(:fixture_path) { File.expand_path("fixtures/sample.txt", __dir__) }
+
+    it 'returns corrected statuses for a valid plain text file' do
+      result = PolicyOcr.parse_file_with_correction(fixture_path)
+      expect(result).to eq([
+        [ "000000000", nil ],
+        [ "711111111", nil ],
+        [ "222222222", "ILL" ],
+        [ "333393333", nil ],
+        [ "444444444", "ILL" ],
+        [ "555555555", "AMB" ],
+        [ "666666666", "AMB" ],
+        [ "777777177", nil ],
+        [ "888888888", "AMB" ],
+        [ "999999999", "AMB" ],
+        [ "123456789", nil ]
+      ])
+    end
+
+    it 'raises InvalidFileError for non-existent file' do
+      expect { PolicyOcr.parse_file_with_correction("/nonexistent/path.txt") }.to raise_error(
+        PolicyOcr::InvalidFileError, /file does not exist/
+      )
+    end
+
+    it 'raises InvalidFileError for binary file' do
+      binary_file = Tempfile.new([ "test", ".bin" ])
+      binary_file.binmode
+      binary_file.write("\x00\x01\x02\x03\x04\x05")
+      binary_file.close
+
+      expect { PolicyOcr.parse_file_with_correction(binary_file.path) }.to raise_error(
         PolicyOcr::InvalidFileError, /file is not plain text/
       )
     ensure

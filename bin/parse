@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [ $# -lt 1 ]; then
-  echo "Usage: bin/parse <filepath> [--status] [--output [path]]"
+  echo "Usage: bin/parse <filepath> [--status] [--correct] [--output [path]]"
   exit 1
 fi
 
@@ -10,6 +10,7 @@ FILEPATH="$1"
 shift
 
 STATUS_FLAG=""
+CORRECT_FLAG=""
 OUTPUT_PATH=""
 
 while [ $# -gt 0 ]; do
@@ -18,12 +19,18 @@ while [ $# -gt 0 ]; do
       STATUS_FLAG="with_status"
       shift
       ;;
+    --correct)
+      CORRECT_FLAG="corrected"
+      shift
+      ;;
     --output)
-      OUTPUT_PATH="${2:-tmp}"
-      if [ "$OUTPUT_PATH" = "tmp" ] && [ "${2:-}" != "tmp" ]; then
+      if [ -n "${2:-}" ]; then
+        OUTPUT_PATH="$2"
+        shift 2
+      else
         OUTPUT_PATH="tmp"
+        shift
       fi
-      shift 2 2>/dev/null || { shift; }
       ;;
     *)
       echo "Unknown option: $1"
@@ -32,4 +39,4 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-exec bin/rails "policy_ocr:parse[$FILEPATH,$STATUS_FLAG,$OUTPUT_PATH]"
+exec bin/rails "policy_ocr:parse[$FILEPATH,$STATUS_FLAG,$CORRECT_FLAG,$OUTPUT_PATH]"

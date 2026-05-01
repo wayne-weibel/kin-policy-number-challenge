@@ -1,15 +1,19 @@
 require_relative "../../lib/policy_ocr"
 
 namespace :policy_ocr do
-  desc "Parse policy numbers from an ASCII art file. Usage: bin/rails policy_ocr:parse[path/to/file.txt,with_status,output_path]"
-  task :parse, [:file_path, :status_mode, :output_path] => :environment do |_t, args|
+  desc "Parse policy numbers. Usage: bin/rails policy_ocr:parse[path,to_status,corrected,output_path]"
+  task :parse, [ :file_path, :status_mode, :correct_mode, :output_path ] => :environment do |_t, args|
     unless args[:file_path]
-      abort "Usage: bin/rails policy_ocr:parse[path/to/file.txt,with_status,output_path]"
+      abort "Usage: bin/rails policy_ocr:parse[path/to/file.txt,to_status,corrected,output_path]"
     end
 
     output_path = args[:output_path]
 
-    results = if args[:status_mode] == "with_status"
+    results = if args[:correct_mode] == "corrected"
+      PolicyOcr.parse_file_with_correction(args[:file_path]).map do |policy_number, status|
+        status ? "#{policy_number} #{status}" : policy_number
+      end
+    elsif args[:status_mode] == "with_status"
       PolicyOcr.parse_file_with_status(args[:file_path]).map do |policy_number, status|
         status ? "#{policy_number} #{status}" : policy_number
       end

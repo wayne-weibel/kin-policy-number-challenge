@@ -1,6 +1,6 @@
 # PolicyOCR
 
-A Ruby library and Rails tool for parsing 9-digit policy numbers from ASCII art representations using standard seven-segment display patterns, with optional checksum validation.
+A Ruby library and Rails tool for parsing 9-digit policy numbers from ASCII art representations using standard seven-segment display patterns, with optional checksum validation and error correction.
 
 ## Requirements
 
@@ -29,11 +29,17 @@ Include checksum validation status (`ERR` for bad checksum, `ILL` for unrecogniz
 bin/parse path/to/file.txt --status
 ```
 
-Write results to a file (in addition to stdout). Omit the path to use a random file in `tmp/`:
+Attempt error correction on ERR/ILL entries by trying single-stroke mutations:
 
 ```bash
-bin/parse path/to/file.txt --status --output results.txt
-bin/parse path/to/file.txt --status --output
+bin/parse path/to/file.txt --correct
+```
+
+Write results to a file (in addition to stdout). Omit the path to use a file in `tmp/`:
+
+```bash
+bin/parse path/to/file.txt --correct --output results.txt
+bin/parse path/to/file.txt --correct --output
 ```
 
 ### Rails rake task
@@ -42,11 +48,13 @@ bin/parse path/to/file.txt --status --output
 bin/rails "policy_ocr:parse[path/to/file.txt]"
 ```
 
-With status and optional output file:
+With status, correction, and optional output file:
 
 ```bash
-bin/rails "policy_ocr:parse[path/to/file.txt,with_status,output.txt]"
-bin/rails "policy_ocr:parse[path/to/file.txt,with_status,tmp]"
+bin/rails "policy_ocr:parse[path/to/file.txt,with_status]"
+bin/rails "policy_ocr:parse[path/to/file.txt,,corrected]"
+bin/rails "policy_ocr:parse[path/to/file.txt,,corrected,output.txt]"
+bin/rails "policy_ocr:parse[path/to/file.txt,,corrected,tmp]"
 ```
 
 ### Ruby library
@@ -66,7 +74,11 @@ PolicyOcr.parse_file("path/to/file.txt")
 PolicyOcr.parse_with_status(ascii_art_text)
 # => [["000000000", nil], ["111111111", "ERR"], ["12345678?", "ILL"]]
 
-PolicyOcr.parse_file_with_status("path/to/file.txt")
+# Parse with error correction (attempts single-stroke fixes)
+PolicyOcr.parse_with_correction(ascii_art_text)
+# => [["000000000", nil], ["711111111", nil], ["12345678?", "ILL"], ["999999999", "AMB"]]
+
+PolicyOcr.parse_file_with_correction("path/to/file.txt")
 
 # Validate individual numbers
 PolicyOcr.valid?("000000000")   # => true
@@ -86,10 +98,25 @@ position names: d9 d8 d7 d6 d5 d4 d3 d2 d1
 checksum: (d1*1 + d2*2 + d3*3 + ... + d9*9) mod 11 = 0
 ```
 
+## Output Statuses
+
 When using `parse_with_status`, output is marked:
 - No status — valid checksum
 - `ERR` — number was read but checksum is invalid
 - `ILL` — one or more digits were unrecognizable
+
+When using `parse_with_correction`, output is marked:
+- No status — valid checksum (possibly corrected)
+- `AMB` — multiple valid corrections possible, cannot safely determine
+- `ILL` — no valid correction found
+
+## Error Correction
+
+When a number comes back as ERR or ILL, it may be due to the scanner missing a single pipe or underscore. The correction logic tries adding or removing exactly one stroke from each digit position and checks if any resulting number has a valid checksum:
+
+- Exactly one candidate — uses the corrected number
+- Multiple candidates — marks as `AMB` (ambiguous)
+- No candidates — marks as `ILL`
 
 ## Input Format
 
