@@ -4,37 +4,14 @@ require "marcel"
 #
 # This module provides functionality to parse policy numbers represented as
 # 3-line ASCII art (27 characters wide, 9 digits × 3 characters each).
-# Supports checksum validation and single-stroke error correction.
-#
-# @example Parse a file
-#   PolicyOcr.parse("path/to/file.txt")
-#   # => ["000000000", "111111111"]
-#
-# @example Parse with status flags
-#   PolicyOcr.parse("path/to/file.txt", status: true)
-#   # => [["000000000", nil], ["111111111", "ERR"]]
 module PolicyOcr
   # Raised when a file cannot be parsed
-  #
   # Reasons include: file does not exist, not a regular file, or not plain text.
-  #
-  # @example
-  #   begin
-  #     PolicyOcr.parse("/nonexistent/file.txt")
-  #   rescue PolicyOcr::InvalidFileError => e
-  #     puts e.message #=> "file does not exist"
-  #   end
   class InvalidFileError < StandardError; end
 
   # Maps ASCII art patterns to digit characters
-  #
   # Each key is an array of 3 strings (top, middle, bottom lines).
   # Each string is 3 characters representing one line of a 7-segment display.
-  #
-  # @return [Hash] mapping [String, String, String] => String
-  #
-  # @example Pattern for digit "0"
-  #   DIGIT_PATTERNS[[ " _ ", "| |", "|_|" ]] #=> "0"
   DIGIT_PATTERNS = {
     [ " _ ",
       "| |",
@@ -75,18 +52,6 @@ module PolicyOcr
   # @param [Boolean] status Whether to include status (ERR/ILL) in output (default: false)
   # @return [Array<String>, Array<Array>>] Array of policy number strings, or [number, status] tuples if status: true
   # @raise [InvalidFileError] If file doesn't exist, isn't a regular file, or isn't plain text
-  #
-  # @example Basic parsing
-  #   PolicyOcr.parse("sample.txt")
-  #     # => ["000000000", "111111111"]
-  #
-  # @example With status
-  #   PolicyOcr.parse("sample.txt", status: true)
-  #     # => [["000000000", nil], ["111111111", "ERR"]]
-  #
-  # @example With correction
-  #   PolicyOcr.parse("sample.txt", correction: true)
-  #     # => [["000000000", nil], ["711111111", nil], ["999999999", "AMB"]]
   def self.parse(file_path, correction: false, status: false)
     Parser.new(correction:, status:).parse(file_path)
   end
@@ -95,13 +60,6 @@ module PolicyOcr
   #
   # Handles parsing, validation, and error correction of 9-digit policy numbers
   # represented as 3-line ASCII art with blank line separators between entries.
-  #
-  # @example Create a parser
-  #   parser = PolicyOcr::Parser.new
-  #
-  # @example Parse a file
-  #   parser = PolicyOcr::Parser.new
-  #   parser.parse("path/to/file.txt")
   class Parser
     # Initialize a new Parser instance
     #
@@ -137,9 +95,6 @@ module PolicyOcr
     attr_reader :correction, :status
 
     # Parse ASCII art text into policy numbers
-    #
-    # Processes 3-line ASCII art entries separated by blank lines.
-    # Each digit occupies a 3×3 character grid (27 chars wide for 9 digits).
     #
     # @param [String] text The ASCII art text to parse
     # @return [Array<String>, Array<Array>>] Parsed policy numbers with optional status/correction
@@ -191,9 +146,6 @@ module PolicyOcr
 
     # Attempt single-stroke error correction on a policy number
     #
-    # If the number is valid (checksum = 0), returns it unchanged.
-    # Otherwise, tries changing each digit by one stroke and checks for valid corrections.
-    #
     # @param [String] policy_number The 9-digit policy number
     # @param [Array<Array>] digit_patterns Array of 9 digit patterns (each pattern is 3 strings)
     # @return [Array<String, String>] [corrected_number, status] where status is nil, "AMB", or "ILL"
@@ -238,8 +190,8 @@ module PolicyOcr
       return nil unless policy_number.is_a?(String) && policy_number.match?(/^\d{9}$/)
 
       digits = policy_number.chars.map(&:to_i).reverse
-      weighted_sum = digits.each_with_index.sum { |d, i| d * (i + 1) }
-      weighted_sum % 11
+      sum = digits.each_with_index.sum { |d, i| d * (i + 1) }
+      sum % 11
     end
 
     # Find all valid policy numbers by changing one digit by one stroke

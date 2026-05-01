@@ -99,11 +99,13 @@ checksum: (d1*1 + d2*2 + d3*3 + ... + d9*9) mod 11 = 0
 ## Output Statuses
 
 When using `PolicyOcr.parse` with `status: true`, output is marked:
+
 - No status — valid checksum
 - `ERR` — number was read but checksum is invalid
 - `ILL` — one or more digits were unreadable
 
 When using `PolicyOcr.parse` with `correction: true`, output is marked:
+
 - No status — valid checksum (possibly corrected)
 - `AMB` — multiple valid corrections possible, cannot safely determine
 - `ERR` — number was read but checksum is invalid
