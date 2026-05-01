@@ -91,7 +91,7 @@ PolicyOcr.checksum("000000000") # => 0
 
 A valid policy number has a checksum of 0, calculated as:
 
-```
+```text
 policy number:  3  4  5  8  8  2  8  6  5
 position names: d9 d8 d7 d6 d5 d4 d3 d2 d1
 
@@ -101,11 +101,13 @@ checksum: (d1*1 + d2*2 + d3*3 + ... + d9*9) mod 11 = 0
 ## Output Statuses
 
 When using `parse_with_status`, output is marked:
+
 - No status — valid checksum
 - `ERR` — number was read but checksum is invalid
 - `ILL` — one or more digits were unrecognizable
 
 When using `parse_with_correction`, output is marked:
+
 - No status — valid checksum (possibly corrected)
 - `AMB` — multiple valid corrections possible, cannot safely determine
 - `ILL` — no valid correction found
@@ -117,6 +119,15 @@ When a number comes back as ERR or ILL, it may be due to the scanner missing a s
 - Exactly one candidate — uses the corrected number
 - Multiple candidates — marks as `AMB` (ambiguous)
 - No candidates — marks as `ILL`
+
+## Sample File
+
+The project includes `spec/fixtures/sample.txt` with 22 test policy number entries covering:
+
+- Valid policy numbers (correct checksum)
+- Invalid checksums (`ERR` status)
+- Unreadable digits (`ILL` status)
+- Ambiguous corrections (`AMB` status)
 
 ## Input Format
 

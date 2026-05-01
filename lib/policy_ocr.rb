@@ -21,7 +21,7 @@ module PolicyOcr
     entries = []
     i = 0
 
-    while i + 3 < lines.length
+    while i + 2 < lines.length
       art_lines = lines[i..i + 2].map { |l| l.ljust(27) }
       policy_number = ""
       9.times do |digit_idx|
@@ -96,7 +96,7 @@ module PolicyOcr
     results = []
     i = 0
 
-    while i + 3 < lines.length
+    while i + 2 < lines.length
       patterns = lines[i..i + 2].map { |l| l.ljust(27) }
       number = ""
       digit_patterns = []
