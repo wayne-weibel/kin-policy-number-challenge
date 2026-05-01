@@ -211,4 +211,144 @@ describe PolicyOcr do
       pdf_file&.unlink
     end
   end
+
+  describe '.checksum' do
+    it 'returns 0 for 000000000' do
+      expect(PolicyOcr.checksum("000000000")).to eq(0)
+    end
+
+    it 'returns 0 for 123456789' do
+      expect(PolicyOcr.checksum("123456789")).to eq(0)
+    end
+
+    it 'returns 1 for 111111111' do
+      expect(PolicyOcr.checksum("111111111")).to eq(1)
+    end
+
+    it 'returns nil for numbers with ?' do
+      expect(PolicyOcr.checksum("123?56789")).to be_nil
+    end
+
+    it 'returns nil for wrong length' do
+      expect(PolicyOcr.checksum("12345")).to be_nil
+      expect(PolicyOcr.checksum("")).to be_nil
+    end
+
+    it 'returns nil for non-digit characters' do
+      expect(PolicyOcr.checksum("abc123456")).to be_nil
+    end
+  end
+
+  describe '.valid?' do
+    it 'returns true for valid numbers' do
+      expect(PolicyOcr.valid?("000000000")).to be true
+      expect(PolicyOcr.valid?("123456789")).to be true
+    end
+
+    it 'returns false for bad checksum' do
+      expect(PolicyOcr.valid?("111111111")).to be false
+    end
+
+    it 'returns nil for numbers with ?' do
+      expect(PolicyOcr.valid?("123?56789")).to be_nil
+    end
+
+    it 'returns nil for wrong length' do
+      expect(PolicyOcr.valid?("12345")).to be_nil
+    end
+  end
+
+  describe '.parse_with_status' do
+    it 'returns nil status for valid numbers' do
+      input = " _  _  _  _  _  _  _  _  _ \n" \
+              "| || || || || || || || || |\n" \
+              "|_||_||_||_||_||_||_||_||_|\n" \
+              "                           \n"
+      result = PolicyOcr.parse_with_status(input)
+      expect(result).to eq([[ "000000000", nil ]])
+    end
+
+    it 'returns ERR for numbers with bad checksum' do
+      input = "                           \n" \
+              "  |  |  |  |  |  |  |  |  |\n" \
+              "  |  |  |  |  |  |  |  |  |\n" \
+              "                           \n"
+      result = PolicyOcr.parse_with_status(input)
+      expect(result).to eq([[ "111111111", "ERR" ]])
+    end
+
+    it 'returns ILL for numbers with unrecognized digits' do
+      ones_top = "   " * 9
+      ones_mid = "  |" * 9
+      input = " X #{ones_top[3..]}\n" \
+              " Y #{ones_mid[3..]}\n" \
+              "   #{ones_mid[3..]}\n" \
+              "                           \n"
+      result = PolicyOcr.parse_with_status(input)
+      expect(result).to eq([[ "?11111111", "ILL" ]])
+    end
+
+    it 'handles mixed valid, ERR, and ILL entries' do
+      zeros = " _  _  _  _  _  _  _  _  _ \n" \
+              "| || || || || || || || || |\n" \
+              "|_||_||_||_||_||_||_||_||_|\n" \
+              "                           \n"
+      ones = "                           \n" \
+             "  |  |  |  |  |  |  |  |  |\n" \
+             "  |  |  |  |  |  |  |  |  |\n" \
+             "                           \n"
+      mixed = "    _  _     _  _  _  _  _ \n" \
+              "  | _| _||_||_ |_   ||_||_|\n" \
+              "  ||_  _|  | _||_|  ||_| _|\n" \
+              "                           \n"
+      input = zeros + ones + mixed
+
+      result = PolicyOcr.parse_with_status(input)
+      expect(result).to eq([
+        [ "000000000", nil ],
+        [ "111111111", "ERR" ],
+        [ "123456789", nil ]
+      ])
+    end
+  end
+
+  describe '.parse_file_with_status' do
+    let(:fixture_path) { File.expand_path("fixtures/sample.txt", __dir__) }
+
+    it 'returns statuses for a valid plain text file' do
+      result = PolicyOcr.parse_file_with_status(fixture_path)
+      expect(result).to eq([
+        [ "000000000", nil ],
+        [ "111111111", "ERR" ],
+        [ "222222222", "ERR" ],
+        [ "333333333", "ERR" ],
+        [ "444444444", "ERR" ],
+        [ "555555555", "ERR" ],
+        [ "666666666", "ERR" ],
+        [ "777777777", "ERR" ],
+        [ "888888888", "ERR" ],
+        [ "999999999", "ERR" ],
+        [ "123456789", nil ]
+      ])
+    end
+
+    it 'raises InvalidFileError for non-existent file' do
+      expect { PolicyOcr.parse_file_with_status("/nonexistent/path.txt") }.to raise_error(
+        PolicyOcr::InvalidFileError, /file does not exist/
+      )
+    end
+
+    it 'raises InvalidFileError for binary file' do
+      binary_file = Tempfile.new([ "test", ".bin" ])
+      binary_file.binmode
+      binary_file.write("\x00\x01\x02\x03\x04\x05")
+      binary_file.close
+
+      expect { PolicyOcr.parse_file_with_status(binary_file.path) }.to raise_error(
+        PolicyOcr::InvalidFileError, /file is not plain text/
+      )
+    ensure
+      binary_file&.unlink
+    end
+  end
 end

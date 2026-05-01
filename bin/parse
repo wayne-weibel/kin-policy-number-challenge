@@ -2,8 +2,15 @@
 set -euo pipefail
 
 if [ $# -lt 1 ]; then
-  echo "Usage: bin/parse <filepath>"
+  echo "Usage: bin/parse <filepath> [--status]"
   exit 1
 fi
 
-exec bin/rails "policy_ocr:parse[$1]"
+FILEPATH="$1"
+STATUS_FLAG="${2:-}"
+
+if [ "$STATUS_FLAG" = "--status" ]; then
+  exec bin/rails "policy_ocr:parse[$FILEPATH,with_status]"
+else
+  exec bin/rails "policy_ocr:parse[$FILEPATH]"
+fi
