@@ -140,5 +140,5 @@ Unrecognized digit patterns are replaced with `?`.
 
 ```bash
 bundle exec rspec
-# 45 examples, 0 failures
+# 42 examples, 0 failures
 ```

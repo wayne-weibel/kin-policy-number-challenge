@@ -50,7 +50,7 @@ module PolicyOcr
   # @param [String] file_path Path to the text file containing ASCII art policy numbers
   # @param [Boolean] correction Whether to attempt single-stroke error correction (default: false)
   # @param [Boolean] status Whether to include status (ERR/ILL) in output (default: false)
-  # @return [Array<String>, Array<Array>>] Array of policy number strings, or [number, status] tuples if status: true
+  # @return [Array<String>, Array<(String, String)>] Array of policy number strings, or [number, status] tuples if status: true
   # @raise [InvalidFileError] If file doesn't exist, isn't a regular file, or isn't plain text
   def self.parse(file_path, correction: false, status: false)
     Parser.new(correction:, status:).parse(file_path)
@@ -76,7 +76,7 @@ module PolicyOcr
     # Then extracts and parses the ASCII art content.
     #
     # @param [String] file_path Path to the text file
-    # @return [Array<String>, Array<Array>>] Policy numbers as strings, or [number, status] tuples
+    # @return [Array<String>, Array<(String, String)>] Policy numbers as strings, or [number, status] tuples
     # @raise [InvalidFileError] If file is invalid or not plain text
     def parse(file_path)
       raise InvalidFileError, "file does not exist" unless File.exist?(file_path)
@@ -93,8 +93,7 @@ module PolicyOcr
     # Parse ASCII art text into policy numbers
     #
     # @param [String] text The ASCII art text to parse
-    # @return [Array<String>, Array<Array>>] Parsed policy numbers with optional status/correction
-    # @private
+    # @return [Array<String>, Array<(String, String)>] Parsed policy numbers with optional status/correction
     def parse_text(text)
       lines = text.lines.map(&:chomp)
       entries = []
@@ -139,7 +138,7 @@ module PolicyOcr
     # Add status to a policy number (ERR for bad checksum, ILL for unreadable digits)
     #
     # @param [Array<Array>] patterns Array of 9 digit patterns (each pattern is 3 strings)
-    # @return [Array<String, String>>] [policy_number, status] where status is nil, "ERR", or "ILL"
+    # @return [Array<(String, String)>] [policy_number, status] where status is nil, "ERR", or "ILL"
     # @private
     def with_status(patterns)
       if current_policy_number.include?("?")
@@ -154,7 +153,7 @@ module PolicyOcr
     # Attempt single-stroke error correction on a policy number
     #
     # @param [Array<Array>] patterns Array of 9 digit patterns (each pattern is 3 strings)
-    # @return [Array<String, String>] [corrected_number, status] where status is nil, "AMB", or "ILL"
+    # @return [Array<(String, String)>] [corrected_number, status] where status is nil, "AMB", or "ILL"
     # @private
     def with_correction(patterns)
       if valid?(current_policy_number)
@@ -175,7 +174,7 @@ module PolicyOcr
     # Check if a policy number is valid (correct checksum, no unreadable digits)
     #
     # @param [String] policy_number The 9-digit policy number to validate
-    # @return [Boolean, nil] true if valid, false if invalid checksum
+    # @return [Boolean] true if valid, false if invalid checksum
     # @private
     def valid?(policy_number)
       return false unless policy_number.is_a?(String) && policy_number.length == 9
