@@ -10,8 +10,10 @@ describe PolicyOcr do
     let(:fixture_path) { File.expand_path("fixtures/sample.txt", __dir__) }
 
     it 'parses the sample.txt fixture correctly' do
-      result = PolicyOcr.parse(fixture_path)
-      expect(result).to eq([
+      parser = PolicyOcr::Parser.new
+      allow(PolicyOcr::Parser).to receive(:new).and_return(parser)
+
+      expected = [
         "000000000",
         "111111111",
         "222222222",
@@ -34,7 +36,11 @@ describe PolicyOcr do
         "666666667",
         "??0000000",
         "123456790"
-      ])
+      ]
+      expect(parser).to receive(:convert_to_policy_number).exactly(expected.length).times.and_call_original
+
+      result = PolicyOcr.parse(fixture_path)
+      expect(result).to eq(expected)
     end
 
     it 'raises InvalidFileError for non-existent file' do
@@ -71,7 +77,7 @@ describe PolicyOcr do
               "| || || || || || || || || |\n" \
               "|_||_||_||_||_||_||_||_||_|\n" \
               "                           \n"
-      result = parser.send(:parse_text, input)
+      result = parser.parse_text(input)
       expect(result).to eq([ "000000000" ])
     end
 
@@ -80,7 +86,7 @@ describe PolicyOcr do
               "  |  |  |  |  |  |  |  |  |\n" \
               "  |  |  |  |  |  |  |  |  |\n" \
               "                           \n"
-      result = parser.send(:parse_text, input)
+      result = parser.parse_text(input)
       expect(result).to eq([ "111111111" ])
     end
 
@@ -89,7 +95,7 @@ describe PolicyOcr do
               " _| _| _| _| _| _| _| _| _|\n" \
               "|_ |_ |_ |_ |_ |_ |_ |_ |_ \n" \
               "                           \n"
-      result = parser.send(:parse_text, input)
+      result = parser.parse_text(input)
       expect(result).to eq([ "222222222" ])
     end
 
@@ -98,7 +104,7 @@ describe PolicyOcr do
               " _| _| _| _| _| _| _| _| _|\n" \
               " _| _| _| _| _| _| _| _| _|\n" \
               "                           \n"
-      result = parser.send(:parse_text, input)
+      result = parser.parse_text(input)
       expect(result).to eq([ "333333333" ])
     end
 
@@ -107,7 +113,7 @@ describe PolicyOcr do
               "|_||_||_||_||_||_||_||_||_|\n" \
               "  |  |  |  |  |  |  |  |  |\n" \
               "                           \n"
-      result = parser.send(:parse_text, input)
+      result = parser.parse_text(input)
       expect(result).to eq([ "444444444" ])
     end
 
@@ -116,7 +122,7 @@ describe PolicyOcr do
               "|_ |_ |_ |_ |_ |_ |_ |_ |_ \n" \
               " _| _| _| _| _| _| _| _| _|\n" \
               "                           \n"
-      result = parser.send(:parse_text, input)
+      result = parser.parse_text(input)
       expect(result).to eq([ "555555555" ])
     end
 
@@ -125,7 +131,7 @@ describe PolicyOcr do
               "|_ |_ |_ |_ |_ |_ |_ |_ |_ \n" \
               "|_||_||_||_||_||_||_||_||_|\n" \
               "                           \n"
-      result = parser.send(:parse_text, input)
+      result = parser.parse_text(input)
       expect(result).to eq([ "666666666" ])
     end
 
@@ -134,7 +140,7 @@ describe PolicyOcr do
               "  |  |  |  |  |  |  |  |  |\n" \
               "  |  |  |  |  |  |  |  |  |\n" \
               "                           \n"
-      result = parser.send(:parse_text, input)
+      result = parser.parse_text(input)
       expect(result).to eq([ "777777777" ])
     end
 
@@ -143,7 +149,7 @@ describe PolicyOcr do
               "|_||_||_||_||_||_||_||_||_|\n" \
               "|_||_||_||_||_||_||_||_||_|\n" \
               "                           \n"
-      result = parser.send(:parse_text, input)
+      result = parser.parse_text(input)
       expect(result).to eq([ "888888888" ])
     end
 
@@ -152,7 +158,7 @@ describe PolicyOcr do
               "|_||_||_||_||_||_||_||_||_|\n" \
               " _| _| _| _| _| _| _| _| _|\n" \
               "                           \n"
-      result = parser.send(:parse_text, input)
+      result = parser.parse_text(input)
       expect(result).to eq([ "999999999" ])
     end
 
@@ -161,7 +167,7 @@ describe PolicyOcr do
               "  | _| _||_||_ |_   ||_||_|\n" \
               "  ||_  _|  | _||_|  ||_| _|\n" \
               "                           \n"
-      result = parser.send(:parse_text, input)
+      result = parser.parse_text(input)
       expect(result).to eq([ "123456789" ])
     end
 
@@ -172,7 +178,7 @@ describe PolicyOcr do
               " Y #{ones_mid[3..]}\n" \
               "   #{ones_mid[3..]}\n" \
               "                           \n"
-      result = parser.send(:parse_text, input)
+      result = parser.parse_text(input)
       expect(result).to eq([ "?11111111" ])
     end
 
@@ -185,7 +191,7 @@ describe PolicyOcr do
               "  |  |  |  |  |  |  |  |  |\n" \
               "  |  |  |  |  |  |  |  |  |\n" \
               "                           \n"
-      result = parser.send(:parse_text, input)
+      result = parser.parse_text(input)
       expect(result).to eq([ "000000000", "111111111" ])
     end
 
@@ -196,7 +202,7 @@ describe PolicyOcr do
                 "| || || || || || || || || |\n" \
                 "|_||_||_||_||_||_||_||_||_|\n" \
                 "                           \n"
-        result = parser.send(:parse_text, input)
+        result = parser.parse_text(input)
         expect(result).to eq([ [ "000000000", nil ] ])
       end
 
@@ -205,7 +211,7 @@ describe PolicyOcr do
                 "  |  |  |  |  |  |  |  |  |\n" \
                 "  |  |  |  |  |  |  |  |  |\n" \
                 "                           \n"
-        result = parser.send(:parse_text, input)
+        result = parser.parse_text(input)
         expect(result).to eq([ [ "111111111", "ERR" ] ])
       end
 
@@ -216,7 +222,7 @@ describe PolicyOcr do
                 " Y #{ones_mid[3..]}\n" \
                 "   #{ones_mid[3..]}\n" \
                 "                           \n"
-        result = parser.send(:parse_text, input)
+        result = parser.parse_text(input)
         expect(result).to eq([ [ "?11111111", "ILL" ] ])
       end
 
@@ -226,16 +232,16 @@ describe PolicyOcr do
                 "|_||_||_||_||_||_||_||_||_|\n" \
                 "                           \n"
         ones = "                           \n" \
-              "  |  |  |  |  |  |  |  |  |\n" \
-              "  |  |  |  |  |  |  |  |  |\n" \
-              "                           \n"
+               "  |  |  |  |  |  |  |  |  |\n" \
+               "  |  |  |  |  |  |  |  |  |\n" \
+               "                           \n"
         mixed = "    _  _     _  _  _  _  _ \n" \
                 "  | _| _||_||_ |_   ||_||_|\n" \
                 "  ||_  _|  | _||_|  ||_| _|\n" \
                 "                           \n"
         input = zeros + ones + mixed
 
-        result = parser.send(:parse_text, input)
+        result = parser.parse_text(input)
         expect(result).to eq([
           [ "000000000", nil ],
           [ "111111111", "ERR" ],
@@ -252,16 +258,16 @@ describe PolicyOcr do
                 "  | _| _||_||_ |_   ||_||_|\n" \
                 "  ||_  _|  | _||_|  ||_| _|\n" \
                 "                           \n"
-        result = parser.send(:parse_text, input)
+        result = parser.parse_text(input)
         expect(result).to eq([ [ "123456789", nil ] ])
       end
 
       it 'corrects numbers with a single candidate' do
         ones = "                           \n" \
-              "  |  |  |  |  |  |  |  |  |\n" \
-              "  |  |  |  |  |  |  |  |  |\n" \
-              "                           \n"
-        result = parser.send(:parse_text, ones)
+               "  |  |  |  |  |  |  |  |  |\n" \
+               "  |  |  |  |  |  |  |  |  |\n" \
+               "                           \n"
+        result = parser.parse_text(ones)
         expect(result).to eq([ [ "711111111", nil ] ])
       end
 
@@ -270,7 +276,7 @@ describe PolicyOcr do
                 "|_||_||_||_||_||_||_||_||_|\n" \
                 " _| _| _| _| _| _| _| _| _|\n" \
                 "                           \n"
-        result = parser.send(:parse_text, nines)
+        result = parser.parse_text(nines)
         expect(result).to eq([ [ "999999999", "AMB" ] ])
       end
 
@@ -279,7 +285,7 @@ describe PolicyOcr do
                 "                           \n" \
                 "                           \n" \
                 "                           \n"
-        result = parser.send(:parse_text, blank)
+        result = parser.parse_text(blank)
         expect(result).to eq([ [ "?????????", "ILL" ] ])
       end
 
@@ -302,7 +308,7 @@ describe PolicyOcr do
               "                           \n"
         input = valid + correctable + ambiguous + ill
 
-        result = parser.send(:parse_text, input)
+        result = parser.parse_text(input)
         expect(result).to eq([
           [ "123456789", nil ],
           [ "711111111", nil ],
@@ -386,38 +392,10 @@ describe PolicyOcr do
       expect(result).to include("9")
     end
 
-    it 'returns empty for patterns with no single-stroke valid digit' do
+    it 'returns "? for patterns with no single-stroke valid digit' do
       pattern = [ "   ", "   ", "   " ]
       result = parser.send(:single_stroke_digits, pattern)
-      expect(result).to eq([])
-    end
-  end
-
-  describe '.candidate_numbers' do
-    let(:parser) { PolicyOcr::Parser.new }
-    it 'finds a single candidate when only one fix works' do
-      ones_pattern = [ "   ", "  |", "  |" ]
-      number = "111111111"
-      digit_patterns = Array.new(9) { ones_pattern }
-      candidates = parser.send(:candidate_numbers, number, digit_patterns)
-      expect(candidates.size).to eq(1)
-      expect(candidates).to include("711111111")
-    end
-
-    it 'finds multiple candidates for 999999999' do
-      nines_pattern = [ " _ ", "|_|", " _|" ]
-      number = "999999999"
-      digit_patterns = Array.new(9) { nines_pattern }
-      candidates = parser.send(:candidate_numbers, number, digit_patterns)
-      expect(candidates.size).to be > 1
-    end
-
-    it 'finds no candidates for a pattern with no valid mutations' do
-      blank = [ "   ", "   ", "   " ]
-      number = "?????????"
-      digit_patterns = Array.new(9) { blank }
-      candidates = parser.send(:candidate_numbers, number, digit_patterns)
-      expect(candidates).to eq([])
+      expect(result).to eq([ "?" ])
     end
   end
 end

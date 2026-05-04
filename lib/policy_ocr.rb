@@ -90,10 +90,6 @@ module PolicyOcr
       parse_text(content)
     end
 
-    private
-
-    attr_reader :correction, :status
-
     # Parse ASCII art text into policy numbers
     #
     # @param [String] text The ASCII art text to parse
@@ -106,20 +102,19 @@ module PolicyOcr
 
       while i + 2 < lines.length
         ascii = lines[i..i + 2].map { |l| l.ljust(27) }
-        policy_number = ""
-        digit_patterns = []
-        9.times do |idx|
+        patterns = []
+        9.times do |i|
           pattern = [
-            ascii[0][idx * 3, 3],
-            ascii[1][idx * 3, 3],
-            ascii[2][idx * 3, 3]
+            ascii[0][i * 3, 3],
+            ascii[1][i * 3, 3],
+            ascii[2][i * 3, 3]
           ]
-          digit_patterns << pattern
-          policy_number += DIGIT_PATTERNS[pattern] || "?"
+          patterns << pattern
         end
 
-        policy_number = with_correction(policy_number, digit_patterns) if correction
-        policy_number = with_status(policy_number) if status && !correction
+        policy_number = with_correction(patterns) if correction
+        policy_number ||= with_status(patterns) if status
+        policy_number ||= convert_to_policy_number(patterns)
 
         entries << policy_number
 
@@ -129,12 +124,27 @@ module PolicyOcr
       entries
     end
 
+    private
+
+    attr_reader :correction, :status
+
+    # Convert an array of digit patterns to a policy number string.
+    #
+    # @param [Array<Array>] patterns Array of 9 digit patterns (each pattern is 3 strings)
+    # @return [String] The resulting policy number string
+    def convert_to_policy_number(patterns)
+      binding.pry
+      patterns.map { |p| DIGIT_PATTERNS[p] || "?" }.join
+    end
+
     # Add status to a policy number (ERR for bad checksum, ILL for unreadable digits)
     #
-    # @param [String] policy_number The 9-digit policy number (may contain "?")
+    # @param [Array<Array>] patterns Array of 9 digit patterns (each pattern is 3 strings)
     # @return [Array<String, String>>] [policy_number, status] where status is nil, "ERR", or "ILL"
     # @private
-    def with_status(policy_number)
+    def with_status(patterns)
+      policy_number = convert_to_policy_number(patterns)
+
       if policy_number.include?("?")
         [ policy_number, "ILL" ]
       elsif checksum(policy_number).to_i != 0
@@ -146,22 +156,19 @@ module PolicyOcr
 
     # Attempt single-stroke error correction on a policy number
     #
-    # @param [String] policy_number The 9-digit policy number
-    # @param [Array<Array>] digit_patterns Array of 9 digit patterns (each pattern is 3 strings)
+    # @param [Array<Array>] patterns Array of 9 digit patterns (each pattern is 3 strings)
     # @return [Array<String, String>] [corrected_number, status] where status is nil, "AMB", or "ILL"
     # @private
-    def with_correction(policy_number, digit_patterns)
-      if valid?(policy_number)
+    def with_correction(patterns)
+      policy_number = convert_to_policy_number(patterns)
+
+      candidates = candidate_numbers(patterns)
+      if candidates.size == 1
         [ policy_number, nil ]
+      elsif candidates.size > 1
+        [ policy_number, "AMB" ]
       else
-        candidates = candidate_numbers(policy_number, digit_patterns)
-        if candidates.size == 1
-          [ candidates[0], nil ]
-        elsif candidates.size > 1
-          [ policy_number, "AMB" ]
-        else
-          with_status(policy_number)
-        end
+        with_status(policy_number)
       end
     end
 
@@ -191,26 +198,24 @@ module PolicyOcr
 
       digits = policy_number.chars.map(&:to_i).reverse
       sum = digits.each_with_index.sum { |d, i| d * (i + 1) }
-      sum % 11
+      sum % 11 # modulo
     end
 
     # Find all valid policy numbers by changing one digit by one stroke
     #
-    # @param [String] policy_number The original policy number
-    # @param [Array<Array>] digit_patterns Array of 9 digit patterns (each pattern is 3 strings)
+    # @param [Array<Array>] patterns Array of 9 digit patterns (each pattern is 3 strings)
     # @return [Array<String>] Array of valid policy number strings
     # @private
-    def candidate_numbers(policy_number, digit_patterns)
+    def candidate_numbers(patterns)
       valid = Set.new
 
-      9.times do |pos|
-        mutations = single_stroke_digits(digit_patterns[pos])
-        mutations.each do |candidate_digit|
-          trial = policy_number.dup
-          trial[pos] = candidate_digit
-          next if trial.include?("?")
-          valid << trial if valid?(trial)
-        end
+      # Generate all possible single-stroke mutations for each position, including the original.
+      mutations = patterns.map { |pos| single_stroke_digits(pos) }
+
+      # Combine all possible mutations for each position to generate all possible policy numbers.
+      mutations[0].product(*mutations[1..-1]).each do |combo|
+        policy_number = combo.join
+        valid << policy_number if valid?(policy_number)
       end
 
       valid.to_a
@@ -219,7 +224,7 @@ module PolicyOcr
     # Find all valid digits that can be created by changing one stroke in a pattern
     #
     # Tries changing each of the 9 positions (3 rows × 3 cols) to " ", "|", or "_".
-    # Returns digits that match a known DIGIT_PATTERNS entry.
+    # Returns digits that match a known DIGIT_PATTERNS entry or '?'.
     #
     # @param [Array<String>] pattern Array of 3 strings (top, middle, bottom lines)
     # @return [Array<String>] Array of digit characters that can be formed
@@ -229,13 +234,11 @@ module PolicyOcr
 
       3.times do |row|
         3.times do |col|
-          original = pattern[row][col]
           [ " ", "|", "_" ].each do |c|
-            next if c == original
             mutated = pattern.dup
             mutated[row] = mutated[row].dup
             mutated[row][col] = c
-            digit = DIGIT_PATTERNS[mutated]
+            digit = DIGIT_PATTERNS[mutated] || "?"
             candidates << digit if digit
           end
         end
