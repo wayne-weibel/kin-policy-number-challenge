@@ -103,18 +103,18 @@ module PolicyOcr
       while i + 2 < lines.length
         ascii = lines[i..i + 2].map { |l| l.ljust(27) }
         patterns = []
-        9.times do |i|
+        9.times do |n|
           pattern = [
-            ascii[0][i * 3, 3],
-            ascii[1][i * 3, 3],
-            ascii[2][i * 3, 3]
+            ascii[0][n * 3, 3],
+            ascii[1][n * 3, 3],
+            ascii[2][n * 3, 3]
           ]
           patterns << pattern
         end
 
+        policy_number = convert_to_policy_number(patterns)
         policy_number = with_correction(patterns) if correction
-        policy_number ||= with_status(patterns) if status
-        policy_number ||= convert_to_policy_number(patterns)
+        policy_number = with_status(patterns) if status && !correction
 
         entries << policy_number
 
@@ -126,15 +126,14 @@ module PolicyOcr
 
     private
 
-    attr_reader :correction, :status
+    attr_reader :correction, :status, :current_policy_number
 
     # Convert an array of digit patterns to a policy number string.
     #
     # @param [Array<Array>] patterns Array of 9 digit patterns (each pattern is 3 strings)
     # @return [String] The resulting policy number string
     def convert_to_policy_number(patterns)
-      binding.pry
-      patterns.map { |p| DIGIT_PATTERNS[p] || "?" }.join
+      @current_policy_number = patterns.map { |p| DIGIT_PATTERNS[p] || "?" }.join
     end
 
     # Add status to a policy number (ERR for bad checksum, ILL for unreadable digits)
@@ -143,14 +142,12 @@ module PolicyOcr
     # @return [Array<String, String>>] [policy_number, status] where status is nil, "ERR", or "ILL"
     # @private
     def with_status(patterns)
-      policy_number = convert_to_policy_number(patterns)
-
-      if policy_number.include?("?")
-        [ policy_number, "ILL" ]
-      elsif checksum(policy_number).to_i != 0
-        [ policy_number, "ERR" ]
+      if current_policy_number.include?("?")
+        [ current_policy_number, "ILL" ]
+      elsif !checksum(current_policy_number)
+        [ current_policy_number, "ERR" ]
       else
-        [ policy_number, nil ]
+        [ current_policy_number, nil ]
       end
     end
 
@@ -160,45 +157,47 @@ module PolicyOcr
     # @return [Array<String, String>] [corrected_number, status] where status is nil, "AMB", or "ILL"
     # @private
     def with_correction(patterns)
-      policy_number = convert_to_policy_number(patterns)
+      if valid?(current_policy_number)
+        return [ current_policy_number, nil ]
+      end
 
       candidates = candidate_numbers(patterns)
       if candidates.size == 1
-        [ policy_number, nil ]
+        [ candidates.first, nil ]
       elsif candidates.size > 1
-        [ policy_number, "AMB" ]
+        [ current_policy_number, "AMB" ]
       else
-        with_status(policy_number)
+        # no valid candidates, even original
+        with_status(patterns)
       end
     end
 
     # Check if a policy number is valid (correct checksum, no unreadable digits)
     #
     # @param [String] policy_number The 9-digit policy number to validate
-    # @return [Boolean, nil] true if valid, false if invalid checksum, nil if unreadable or wrong length
+    # @return [Boolean, nil] true if valid, false if invalid checksum
     # @private
     def valid?(policy_number)
-      return nil unless policy_number.is_a?(String) && policy_number.length == 9
-      return nil if policy_number.include?("?")
-      return nil if checksum(policy_number).nil?
+      return false unless policy_number.is_a?(String) && policy_number.length == 9
+      return false if policy_number.include?("?")
 
-      checksum(policy_number) == 0
+      checksum(policy_number)
     end
 
     # Calculate the checksum for a policy number
     #
-    # Uses the formula: (d1×1 + d2×2 + ... + d9×9) mod 11
+    # Uses the formula: (d9×1 + d8×2 + ... + d1×9) mod 11
     # Returns 0 for a valid policy number.
     #
     # @param [String] policy_number The 9-digit policy number (must contain only digits)
-    # @return [Integer, nil] Checksum value (0-10), or nil if invalid input
+    # @return [Boolean] true if valid, false if invalid checksum
     # @private
     def checksum(policy_number)
-      return nil unless policy_number.is_a?(String) && policy_number.match?(/^\d{9}$/)
+      return false unless policy_number.is_a?(String) && policy_number.match?(/^\d{9}$/)
 
       digits = policy_number.chars.map(&:to_i).reverse
       sum = digits.each_with_index.sum { |d, i| d * (i + 1) }
-      sum % 11 # modulo
+      sum % 11 == 0 # modulo
     end
 
     # Find all valid policy numbers by changing one digit by one stroke
@@ -214,8 +213,8 @@ module PolicyOcr
 
       # Combine all possible mutations for each position to generate all possible policy numbers.
       mutations[0].product(*mutations[1..-1]).each do |combo|
-        policy_number = combo.join
-        valid << policy_number if valid?(policy_number)
+        candidate = combo.join
+        valid << candidate if valid?(candidate)
       end
 
       valid.to_a
