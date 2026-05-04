@@ -1,6 +1,7 @@
 # Add your own tasks in files placed in lib/tasks ending in .rake,
 # for example lib/tasks/capistrano.rake, and they will automatically be available to Rake.
 
-require_relative "config/application"
+require "bundler/setup"
+require_relative "lib/policy_ocr"
 
-Rails.application.load_tasks
+Dir.glob("lib/tasks/*.rake").each { |f| load f }

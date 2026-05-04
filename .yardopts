@@ -1,0 +1,8 @@
+--title "KIN Policy Number Challenge"
+--protected
+--private
+--verbose
+--no-cache
+--no-save
+--output-dir .yardoc/output
+--readme README.md
